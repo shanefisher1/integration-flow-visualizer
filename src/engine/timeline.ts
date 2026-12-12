@@ -20,7 +20,11 @@ export interface RecordState {
 /** World state after some number of steps have landed: record id to record. */
 export type Snapshot = Map<string, RecordState>
 
-/** Replay steps and return one snapshot per landed count: snapshots[k] is the state after k steps. */
+/**
+ * Replay steps and return one snapshot per landed count: snapshots[k] is the state after k steps.
+ * Changes that can't apply (such as updating a record that doesn't exist yet) are skipped, so a
+ * scenario stays playable while it is being edited; validate() reports them.
+ */
 export function buildSnapshots(steps: Step[]): Snapshot[] {
   const out: Snapshot[] = [new Map()]
   let cur: Snapshot = new Map()
@@ -28,7 +32,7 @@ export function buildSnapshots(steps: Step[]): Snapshot[] {
     const next: Snapshot = new Map(cur)
     for (const op of step.ops) {
       if (op.op === 'create') {
-        if (next.has(op.rec)) throw new Error(`Step ${step.id} creates ${op.rec}, which already exists`)
+        if (next.has(op.rec)) continue
         next.set(op.rec, {
           rec: op.rec,
           entity: op.entity,
@@ -38,7 +42,7 @@ export function buildSnapshots(steps: Step[]): Snapshot[] {
         })
       } else {
         const prev = next.get(op.rec)
-        if (!prev) throw new Error(`Step ${step.id} updates ${op.rec}, which does not exist yet`)
+        if (!prev) continue
         next.set(op.rec, {
           ...prev,
           values: { ...prev.values, ...op.values },
@@ -147,4 +151,52 @@ export function equivalence(s: Scenario, snap: Snapshot) {
       }
     return { concept: c, records, systemCount: systems.size, ties }
   })
+}
+
+export interface Issue {
+  stepId?: string
+  message: string
+}
+
+/** Problems that make part of a scenario unplayable or an export incomplete. */
+export function validate(s: Scenario): Issue[] {
+  const issues: Issue[] = []
+  const ents = entityIndex(s)
+  const parts = new Set(s.participants.map((p) => p.id))
+  const live = new Map<string, string>() // record id to entity id
+  s.steps.forEach((step, i) => {
+    const at = `Step ${i + 1}`
+    if (!parts.has(step.from) || !parts.has(step.to)) issues.push({ stepId: step.id, message: `${at} has a missing sender or receiver.` })
+    const createdHere = new Map<string, string>()
+    for (const op of step.ops) {
+      const entityId = op.op === 'create' ? op.entity : live.get(op.rec) ?? createdHere.get(op.rec)
+      const ent = entityId ? ents.get(entityId) : undefined
+      if (op.op === 'create') {
+        if (!ent) issues.push({ stepId: step.id, message: `${at} creates a record of an entity that no longer exists.` })
+        if (live.has(op.rec)) issues.push({ stepId: step.id, message: `${at} creates a record that already exists.` })
+        createdHere.set(op.rec, op.entity)
+      } else if (!ent) {
+        issues.push({ stepId: step.id, message: `${at} updates a record that doesn't exist at that point.` })
+      }
+      for (const [field, v] of Object.entries(op.values)) {
+        if (ent && !ent.fields.some((f) => f.name === field)) {
+          issues.push({ stepId: step.id, message: `${at} sets ${ent.name}.${field}, which isn't in the schema.` })
+        }
+        if (typeof v !== 'string' && !live.has(v.ref) && !createdHere.has(v.ref)) {
+          issues.push({ stepId: step.id, message: `${at} points ${field} at a record that doesn't exist yet.` })
+        }
+      }
+    }
+    for (const [k, v] of createdHere) live.set(k, v)
+  })
+  for (const m of s.mappings) {
+    for (const end of [m.source, m.target]) {
+      const e = ents.get(end.entity)
+      if (!e || !e.fields.some((f) => f.name === end.field)) {
+        issues.push({ message: `A mapping refers to ${e ? `${e.name}.${end.field}` : 'an entity'} that no longer exists.` })
+        break
+      }
+    }
+  }
+  return issues
 }

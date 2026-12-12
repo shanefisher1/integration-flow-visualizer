@@ -126,7 +126,13 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
     ? await Promise.race([downloads, new Promise<null>((r) => setTimeout(() => r(null), 3000))])
     : null
   if (ns) {
-    await ns.save({ filename, data: blob })
+    try {
+      await ns.save({ filename, data: blob })
+    } catch (e) {
+      // Inside Claude only common file types can be saved; plain-text formats fall back to .txt.
+      if ((e as { code?: string }).code !== 'rejected_extension' || !/\.(mmd|puml|dbml|sql)$/.test(filename)) throw e
+      await ns.save({ filename: `${filename}.txt`, data: blob })
+    }
     return
   }
   const url = URL.createObjectURL(blob)

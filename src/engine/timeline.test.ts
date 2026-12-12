@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { leadConversion as s } from '../model/leadConversion'
-import { buildSnapshots, currentStepIndex, equivalence, landedCount, LAND } from './timeline'
+import { buildSnapshots, currentStepIndex, equivalence, landedCount, LAND, validate } from './timeline'
 
 const snaps = buildSnapshots(s.steps)
 const n = s.steps.length
@@ -33,6 +33,16 @@ describe('timeline', () => {
     }
     const parts = new Set(s.participants.map((p) => p.id))
     for (const st of s.steps) expect(parts.has(st.from) && parts.has(st.to)).toBe(true)
+  })
+
+  it('the sample scenario has no validation issues', () => {
+    expect(validate(s)).toEqual([])
+  })
+
+  it('skips changes that cannot apply instead of failing', () => {
+    const broken = [{ ...s.steps[1], ops: [{ op: 'update' as const, rec: 'nope', values: { Score: '1' } }] }]
+    expect(buildSnapshots(broken)[1].size).toBe(0)
+    expect(validate({ ...s, steps: broken }).length).toBeGreaterThan(0)
   })
 
   it('rewinding is just an earlier snapshot', () => {

@@ -21,8 +21,26 @@ MP4 needs a browser with WebCodecs (current Chrome, Edge, Safari or Firefox).
 
 The theme toggle switches between light, dark, and matching the device.
 
-This is the first prototype. The scenario is hand-written; importers for sequence diagrams and
-ERDs, AI-assisted mapping, and scenario comparison come next.
+## Editing
+
+**Edit** opens a side panel; every change shows in the panes straight away, with undo and redo,
+and is saved in the browser as you go.
+
+- **Flow steps**: sender, receiver, how data moves, label, narration, and the records each step
+  creates or updates (including references to earlier records).
+- **Systems & people**: add, rename, re-icon or delete; drag them on the map to rearrange.
+- **Schemas**: each system's entities and fields, with types, primary keys, references within the
+  system, and ids held from other systems. Renaming a field updates every step and mapping that uses it.
+- **Mappings**: field-level source-to-target mappings with a transformation rule and the step that
+  performs them. "Suggest by matching names" proposes mappings between same-concept entities.
+- **Concepts & icons**: the shared ideas that tie entities across systems, with color and icon.
+  Concepts, entities and systems can each take any icon from the built-in library (Lucide, ISC license).
+- **Scenario**: name and summary, save or open a scenario `.json` file, or reset to the sample.
+
+**Export → Diagrams and mappings** produces a sequence diagram (Mermaid or PlantUML), an ERD
+(Mermaid, DBML or SQL DDL), and the source-to-target mapping (Excel with a data dictionary sheet, or CSV).
+
+Importers for sequence diagrams and ERDs, AI-assisted mapping, and scenario comparison come next.
 
 ## Run it
 

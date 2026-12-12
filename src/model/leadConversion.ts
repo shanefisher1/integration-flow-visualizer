@@ -1,4 +1,4 @@
-import type { Scenario } from './types'
+import type { Mapping, Scenario } from './types'
 
 /**
  * Example scenario: a webinar sign-up becomes a lead, is converted by a sales rep,
@@ -32,8 +32,8 @@ export const leadConversion: Scenario = {
     {
       id: 'mkt.Person', systemId: 'mkt', name: 'Person', conceptId: 'person', pos: [0, 0],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Email' }, { name: 'First name' }, { name: 'Last name' },
-        { name: 'Company' }, { name: 'Source' }, { name: 'Score' }, { name: 'Lifecycle' },
+        { name: 'Id', key: 'pk' }, { name: 'Email', type: 'email' }, { name: 'First name' }, { name: 'Last name' },
+        { name: 'Company' }, { name: 'Source' }, { name: 'Score', type: 'number' }, { name: 'Lifecycle' },
         { name: 'CRM lead id', key: 'xref', ref: 'crm.Lead' },
         { name: 'CRM contact id', key: 'xref', ref: 'crm.Contact' },
       ],
@@ -41,7 +41,7 @@ export const leadConversion: Scenario = {
     {
       id: 'crm.Lead', systemId: 'crm', name: 'Lead', conceptId: 'person', pos: [0, 1],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Email' }, { name: 'Company' },
+        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Email', type: 'email' }, { name: 'Company' },
         { name: 'Lead source' }, { name: 'Status' }, { name: 'Owner' },
         { name: 'Marketing id', key: 'xref', ref: 'mkt.Person' },
         { name: 'Converted contact', key: 'fk', ref: 'crm.Contact' },
@@ -59,14 +59,14 @@ export const leadConversion: Scenario = {
     {
       id: 'crm.Contact', systemId: 'crm', name: 'Contact', conceptId: 'person', pos: [1, 1],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Email' },
+        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Email', type: 'email' },
         { name: 'Account', key: 'fk', ref: 'crm.Account' },
       ],
     },
     {
       id: 'crm.Opportunity', systemId: 'crm', name: 'Opportunity', conceptId: 'deal', pos: [2, 0],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Stage' }, { name: 'Amount' },
+        { name: 'Id', key: 'pk' }, { name: 'Name' }, { name: 'Stage' }, { name: 'Amount', type: 'currency' },
         { name: 'Account', key: 'fk', ref: 'crm.Account' },
         { name: 'Primary contact', key: 'fk', ref: 'crm.Contact' },
       ],
@@ -74,7 +74,7 @@ export const leadConversion: Scenario = {
     {
       id: 'crm.Contract', systemId: 'crm', name: 'Contract', conceptId: 'agreement', pos: [2, 1],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Status' }, { name: 'Start date' },
+        { name: 'Id', key: 'pk' }, { name: 'Status' }, { name: 'Start date', type: 'date' },
         { name: 'Account', key: 'fk', ref: 'crm.Account' },
         { name: 'Opportunity', key: 'fk', ref: 'crm.Opportunity' },
         { name: 'CLM agreement id', key: 'xref', ref: 'clm.Agreement' },
@@ -83,7 +83,7 @@ export const leadConversion: Scenario = {
     {
       id: 'clm.Agreement', systemId: 'clm', name: 'Agreement', conceptId: 'agreement', pos: [0, 0],
       fields: [
-        { name: 'Id', key: 'pk' }, { name: 'Counterparty' }, { name: 'Value' }, { name: 'Status' },
+        { name: 'Id', key: 'pk' }, { name: 'Counterparty' }, { name: 'Value', type: 'currency' }, { name: 'Status' },
         { name: 'Signer email' },
         { name: 'CRM opportunity id', key: 'xref', ref: 'crm.Opportunity' },
       ],
@@ -98,7 +98,7 @@ export const leadConversion: Scenario = {
     {
       id: 'erp.SalesOrder', systemId: 'erp', name: 'Sales order', conceptId: 'deal', pos: [1, 0],
       fields: [
-        { name: 'Order no', key: 'pk' }, { name: 'Amount' }, { name: 'Status' },
+        { name: 'Order no', key: 'pk' }, { name: 'Amount', type: 'currency' }, { name: 'Status' },
         { name: 'Customer', key: 'fk', ref: 'erp.Customer' },
         { name: 'CRM opportunity id', key: 'xref', ref: 'crm.Opportunity' },
       ],
@@ -237,4 +237,37 @@ export const leadConversion: Scenario = {
       ops: [{ op: 'update', rec: 'a1', values: { 'ERP customer no': { ref: 'e1' } } }],
     },
   ],
+  mappings: [
+    // Marketing to CRM: the lead sync
+    ...map('s3', 'mkt.Person', 'crm.Lead', [
+      ['Email', 'Email'], ['First name', 'Name', 'First name + " " + Last name'], ['Company', 'Company'],
+      ['Source', 'Lead source', 'Map picklist: Webinar to Webinar, Trade show to Event'], ['Id', 'Marketing id'],
+    ]),
+    ...map('s3', 'crm.Lead', 'mkt.Person', [['Id', 'CRM lead id']]),
+    // Lead conversion inside the CRM
+    ...map('s5', 'crm.Lead', 'crm.Account', [['Company', 'Name']]),
+    ...map('s5', 'crm.Lead', 'crm.Contact', [['Name', 'Name'], ['Email', 'Email']]),
+    ...map('s5', 'crm.Lead', 'crm.Opportunity', [['Company', 'Name', 'Company + " platform deal"']]),
+    ...map('s6', 'crm.Contact', 'mkt.Person', [['Id', 'CRM contact id']]),
+    // CRM to contracts
+    ...map('s9', 'crm.Account', 'clm.Agreement', [['Name', 'Counterparty']]),
+    ...map('s9', 'crm.Opportunity', 'clm.Agreement', [['Amount', 'Value'], ['Id', 'CRM opportunity id']]),
+    ...map('s9', 'crm.Contact', 'clm.Agreement', [['Email', 'Signer email']]),
+    // Contracts back to CRM
+    ...map('s12', 'clm.Agreement', 'crm.Contract', [['Id', 'CLM agreement id'], ['Status', 'Status', 'Signed becomes Activated']]),
+    // CRM to ERP
+    ...map('s13', 'crm.Account', 'erp.Customer', [['Name', 'Name'], ['Id', 'CRM account id']]),
+    ...map('s14', 'crm.Opportunity', 'erp.SalesOrder', [['Amount', 'Amount'], ['Id', 'CRM opportunity id']]),
+    ...map('s16', 'erp.Customer', 'crm.Account', [['Customer no', 'ERP customer no']]),
+  ],
+}
+
+function map(stepId: string, source: string, target: string, pairs: [string, string, string?][]): Mapping[] {
+  return pairs.map(([sf, tf, rule]) => ({
+    id: `${stepId}:${source}.${sf}>${target}.${tf}`,
+    source: { entity: source, field: sf },
+    target: { entity: target, field: tf },
+    rule,
+    stepId,
+  }))
 }

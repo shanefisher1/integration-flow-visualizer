@@ -84,7 +84,7 @@ export function EquivalencePane({ scenario, snap, lastLanded }: {
                           return (
                             <span key={e.id + (fresh ? lastLanded : '')} className={`eq-chip${r ? ' has' : ''}${fresh ? ' fresh' : ''}`}
                               title={r ? `${s.name} ${e.name} ${primaryKeyValue(r, scenario)}` : `${s.name} ${e.name}, not created yet`}>
-                              <Icon name={concept.icon} size={14} strokeWidth={2.4} />
+                              <Icon name={e.icon ?? concept.icon} size={14} strokeWidth={2.4} />
                               <span>{e.name}</span>
                               {r && <em>{primaryKeyValue(r, scenario)}</em>}
                             </span>

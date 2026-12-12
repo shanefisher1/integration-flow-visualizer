@@ -1,4 +1,5 @@
-import type { Concept, Participant, Scenario } from '../model/types'
+import { useRef, useState } from 'react'
+import type { Concept, Participant, Scenario, Step } from '../model/types'
 import {
   currentStepIndex, entityIndex, landedCount, stepConcepts, travelProgress, type Snapshot,
 } from '../engine/timeline'
@@ -42,23 +43,33 @@ const pathD = ({ p0, c, p1 }: ReturnType<typeof curve>) => `M${p0[0]} ${p0[1]} Q
 
 const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2)
 
-export function FlowPane({ scenario, snapshots, t }: { scenario: Scenario; snapshots: Snapshot[]; t: number }) {
+export function FlowPane({ scenario, snapshots, t, onMove }: {
+  scenario: Scenario
+  snapshots: Snapshot[]
+  t: number
+  /** When set, people and systems can be dragged to new positions. */
+  onMove?: (id: string, at: [number, number]) => void
+}) {
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
   const n = scenario.steps.length
   const idx = currentStepIndex(t, n)
-  const step = scenario.steps[idx]
   const landed = landedCount(t, n)
-  const snap = snapshots[landed]
+  const snap = snapshots[Math.min(landed, snapshots.length - 1)]
   const progress = travelProgress(t, n)
   const byId = new Map(scenario.participants.map((p) => [p.id, p]))
   const concepts = new Map(scenario.concepts.map((c) => [c.id, c]))
   const ents = entityIndex(scenario)
+  const step = scenario.steps[idx] as Step | undefined
+  const from = step && byId.get(step.from)
+  const to = step && byId.get(step.to)
 
   // Channels: every pair of participants that talk at some point, drawn faintly as the "wiring".
-  const channels = new Map<string, [string, string]>()
+  const channels = new Map<string, [Participant, Participant]>()
   for (const s of scenario.steps) {
-    if (s.from === s.to) continue
-    const k = [s.from, s.to].sort().join('|')
-    channels.set(k, [s.from, s.to].sort() as [string, string])
+    const a = byId.get(s.from), b = byId.get(s.to)
+    if (!a || !b || a === b) continue
+    channels.set([a.id, b.id].sort().join('|'), [a, b])
   }
 
   // Concepts each system holds right now, with a record count, for the badges on its tile.
@@ -73,22 +84,33 @@ export function FlowPane({ scenario, snapshots, t }: { scenario: Scenario; snaps
 
   // Recent trail: the previous few completed messages, fading out.
   const trail = scenario.steps
-    .map((s, i) => ({ s, i }))
-    .filter(({ s, i }) => i < idx && i >= idx - 3 && s.from !== s.to)
+    .map((s, i) => ({ s, i, a: byId.get(s.from), b: byId.get(s.to) }))
+    .filter(({ s, i, a, b }) => a && b && i < idx && i >= idx - 3 && s.from !== s.to)
 
-  const from = byId.get(step.from)!
-  const to = byId.get(step.to)!
-  const cv = curve(from.at, to.at)
-  const self = step.from === step.to
-  const carried = stepConcepts(step, scenario, snapshots[idx])
-    .map((c) => concepts.get(c)!)
-    .filter(Boolean)
-  const pos = at(cv, ease(progress))
+  const svgPoint = (e: React.PointerEvent): [number, number] => {
+    const svg = svgRef.current!
+    const m = svg.getScreenCTM()!.inverse()
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m)
+    return [Math.round(Math.min(W - 60, Math.max(60, pt.x))), Math.round(Math.min(H - 60, Math.max(50, pt.y)))]
+  }
+  const drag = onMove && {
+    onPointerDown: (id: string) => (e: React.PointerEvent) => {
+      (e.target as Element).setPointerCapture?.(e.pointerId)
+      setDragging(id)
+    },
+    onPointerMove: (e: React.PointerEvent) => { if (dragging) onMove(dragging, svgPoint(e)) },
+    onPointerUp: () => setDragging(null),
+  }
+
+  const cv = from && to ? curve(from.at, to.at) : undefined
+  const self = step?.from === step?.to
+  const carried = step ? stepConcepts(step, scenario, snapshots[idx]).map((c) => concepts.get(c)!).filter(Boolean) : []
   const arriving = progress >= 1
 
   return (
-    <svg className="flow" viewBox={`0 0 ${W} ${H}`} role="img"
-      aria-label={`Step ${idx + 1}: ${from.name} to ${to.name}, ${step.label}`}>
+    <svg ref={svgRef} className={`flow${onMove ? ' editing' : ''}`} viewBox={`0 0 ${W} ${H}`} role="img"
+      aria-label={step && from && to ? `Step ${idx + 1}: ${from.name} to ${to.name}, ${step.label}` : 'Flow map'}
+      onPointerMove={drag?.onPointerMove} onPointerUp={drag?.onPointerUp} onPointerLeave={drag?.onPointerUp}>
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
@@ -96,45 +118,52 @@ export function FlowPane({ scenario, snapshots, t }: { scenario: Scenario; snaps
       </defs>
 
       {[...channels.values()].map(([a, b]) => (
-        <path key={a + b} d={pathD(curve(byId.get(a)!.at, byId.get(b)!.at))} className="channel" />
+        <path key={a.id + b.id} d={pathD(curve(a.at, b.at))} className="channel" />
       ))}
 
-      {trail.map(({ s, i }) => (
-        <path key={s.id} d={pathD(curve(byId.get(s.from)!.at, byId.get(s.to)!.at))}
+      {trail.map(({ s, i, a, b }) => (
+        <path key={s.id} d={pathD(curve(a!.at, b!.at))}
           className="trail" style={{ opacity: 0.18 + 0.14 * (3 - (idx - i)) }} />
       ))}
 
-      {!self && (
+      {cv && !self && (
         <path d={pathD(cv)} className="live" markerEnd="url(#arrow)"
           strokeDasharray={curveLength(cv)} strokeDashoffset={curveLength(cv) * (1 - ease(progress))} />
       )}
 
       {scenario.participants.map((p) => (
-        <ParticipantNode key={p.id} p={p} active={p.id === step.from || p.id === step.to}
-          receiving={arriving && p.id === step.to} held={held.get(p.id)} concepts={concepts} />
+        <ParticipantNode key={p.id} p={p} active={p.id === step?.from || p.id === step?.to}
+          receiving={arriving && p.id === step?.to} held={held.get(p.id)} concepts={concepts}
+          onPointerDown={drag?.onPointerDown(p.id)} dragging={dragging === p.id} />
       ))}
 
-      {self ? (
+      {from && cv && (self ? (
         <SelfPulse at={from.at} progress={progress} color={carried[0]?.color ?? 'var(--accent)'} />
       ) : (
-        !arriving && <Packet at={pos} carried={carried} />
-      )}
+        !arriving && <Packet at={at(cv, ease(progress))} carried={carried} />
+      ))}
 
-      <Label text={step.label} {...labelPlacement(from, to)} />
+      {step && from && to && <Label text={step.label} {...labelPlacement(from, to)} />}
+      {n === 0 && <text x={W / 2} y={H - 30} className="node-detail" textAnchor="middle">No steps yet. Add one in the editor.</text>}
     </svg>
   )
 }
 
-function ParticipantNode({ p, active, receiving, held, concepts }: {
+export const participantIcon = (p: Participant) =>
+  p.icon ?? (p.kind === 'person' ? 'user' : p.kind === 'middleware' ? 'hub' : 'app')
+
+function ParticipantNode({ p, active, receiving, held, concepts, onPointerDown, dragging }: {
   p: Participant; active: boolean; receiving: boolean
   held?: Map<string, number>; concepts: Map<string, Concept>
+  onPointerDown?: (e: React.PointerEvent) => void; dragging?: boolean
 }) {
   const [x, y] = p.at
+  const dragProps = onPointerDown ? { onPointerDown, style: { cursor: dragging ? 'grabbing' : 'grab' } } : {}
   if (p.kind === 'person') {
     return (
-      <g className={`node person${active ? ' active' : ''}${receiving ? ' receiving' : ''}`}>
+      <g className={`node person${active ? ' active' : ''}${receiving ? ' receiving' : ''}`} {...dragProps}>
         <circle cx={x} cy={y} r={38} className="node-bg" />
-        <SvgIcon name="user" x={x} y={y - 2} size={34} />
+        <SvgIcon name={participantIcon(p)} x={x} y={y - 2} size={34} strokeWidth={1.6} />
         <text x={x} y={y + 60} className="node-name" textAnchor="middle">{p.name}</text>
         <text x={x} y={y + 78} className="node-detail" textAnchor="middle">{p.detail}</text>
       </g>
@@ -142,9 +171,9 @@ function ParticipantNode({ p, active, receiving, held, concepts }: {
   }
   const badges = [...(held ?? new Map()).entries()]
   return (
-    <g className={`node ${p.kind}${active ? ' active' : ''}${receiving ? ' receiving' : ''}`}>
+    <g className={`node ${p.kind}${active ? ' active' : ''}${receiving ? ' receiving' : ''}`} {...dragProps}>
       <rect x={x - TILE_W / 2} y={y - TILE_H / 2} width={TILE_W} height={TILE_H} rx={14} className="node-bg" />
-      <SvgIcon name={p.kind === 'middleware' ? 'hub' : 'app'} x={x - TILE_W / 2 + 22} y={y - TILE_H / 2 + 24} size={20} />
+      <SvgIcon name={participantIcon(p)} x={x - TILE_W / 2 + 22} y={y - TILE_H / 2 + 24} size={20} />
       <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 30} className="node-name" textAnchor="start">{p.name}</text>
       <text x={x - TILE_W / 2 + 14} y={y - TILE_H / 2 + 50} className="node-detail" textAnchor="start">{p.detail}</text>
       {p.kind === 'middleware' && (

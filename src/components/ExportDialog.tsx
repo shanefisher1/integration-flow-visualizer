@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
 import { exportAnimation, nextPaint, saveFile, type ExportFormat } from '../export/exporter'
+import type { Scenario } from '../model/types'
+import {
+  erdDbml, erdMermaid, erdSql, mappingRows, mappingsXlsx, MAPPING_COLUMNS, sequenceMermaid, sequencePlantUml, toCsv,
+} from '../export/documents'
 
 type Area = 'flow' | 'all'
 type Status =
@@ -12,7 +16,8 @@ type Status =
  * Exports the animation as a GIF or MP4 by stepping playback frame by frame and filming the
  * chosen area. Elements marked no-export, such as the playback controls, are hidden meanwhile.
  */
-export function ExportDialog({ open, onClose, n, secondsPerStep, seek, getNode, name }: {
+export function ExportDialog({ open, onClose, n, secondsPerStep, seek, getNode, name, scenario }: {
+  scenario: Scenario
   open: boolean
   onClose: () => void
   n: number
@@ -24,6 +29,7 @@ export function ExportDialog({ open, onClose, n, secondsPerStep, seek, getNode, 
   const [format, setFormat] = useState<ExportFormat>('mp4')
   const [area, setArea] = useState<Area>('flow')
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
+  const [tab, setTab] = useState<'docs' | 'video'>('docs')
   const abort = useRef<AbortController | null>(null)
   const running = status.kind === 'running'
   const seconds = Math.round(n * secondsPerStep + 2)
@@ -62,7 +68,12 @@ export function ExportDialog({ open, onClose, n, secondsPerStep, seek, getNode, 
   return (
     <div className="modal-backdrop" onClick={() => !running && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="export-h" onClick={(e) => e.stopPropagation()}>
-        <h2 id="export-h">Export animation</h2>
+        <h2 id="export-h">Export</h2>
+        <div className="tabs" role="tablist" aria-label="Export type">
+          <button type="button" role="tab" className="tab" aria-selected={tab === 'docs'} disabled={running} onClick={() => setTab('docs')}>Diagrams and mappings</button>
+          <button type="button" role="tab" className="tab" aria-selected={tab === 'video'} onClick={() => setTab('video')}>Video or GIF</button>
+        </div>
+        {tab === 'docs' ? <DocExports scenario={scenario} onClose={onClose} /> : <>
         <p className="modal-sub">
           Records the full flow from step 1 to the end at the speed set in the player (about {seconds} seconds at 1×).
         </p>
@@ -100,7 +111,78 @@ export function ExportDialog({ open, onClose, n, secondsPerStep, seek, getNode, 
             {running ? 'Recording…' : 'Export'}
           </button>
         </div>
+        </>}
       </div>
     </div>
+  )
+}
+
+const md = (title: string, code: string) => `# ${title}\n\n\`\`\`mermaid\n${code}\`\`\`\n`
+
+/** Diagram and mapping exports: download as a file, or copy the text. */
+function DocExports({ scenario: s, onClose }: { scenario: Scenario; onClose: () => void }) {
+  const [msg, setMsg] = useState('')
+  const slug = s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scenario'
+  const groups: { title: string; note: string; items: { label: string; file: string; make: () => string | Uint8Array; text?: boolean }[] }[] = [
+    {
+      title: 'Sequence diagram', note: 'Every step in order, with the records each one creates or updates as notes.',
+      items: [
+        { label: 'Mermaid (.md)', file: `${slug}-sequence.md`, make: () => md(`${s.name}: sequence`, sequenceMermaid(s)), text: true },
+        { label: 'PlantUML (.puml)', file: `${slug}-sequence.puml`, make: () => sequencePlantUml(s), text: true },
+      ],
+    },
+    {
+      title: 'ERD', note: 'Every system\u2019s entities, fields and keys. Links between systems are drawn as dotted relationships.',
+      items: [
+        { label: 'Mermaid (.md)', file: `${slug}-erd.md`, make: () => md(`${s.name}: ERD`, erdMermaid(s)), text: true },
+        { label: 'DBML (.dbml)', file: `${slug}-erd.dbml`, make: () => erdDbml(s), text: true },
+        { label: 'SQL DDL (.sql)', file: `${slug}-erd.sql`, make: () => erdSql(s), text: true },
+      ],
+    },
+    {
+      title: 'Source-to-target mapping', note: `${s.mappings.length} field mappings in step order. The Excel file adds a data dictionary sheet.`,
+      items: [
+        { label: 'Excel (.xlsx)', file: `${slug}-mapping.xlsx`, make: () => mappingsXlsx(s) },
+        { label: 'CSV (.csv)', file: `${slug}-mapping.csv`, make: () => toCsv(MAPPING_COLUMNS, mappingRows(s)) },
+      ],
+    },
+  ]
+  const download = async (file: string, make: () => string | Uint8Array) => {
+    try {
+      const data = make()
+      await saveFile(new Blob([typeof data === 'string' ? data : data.slice()]), file)
+      setMsg(`Saved ${file}.`)
+    } catch (e) {
+      setMsg((e as { code?: string }).code === 'declined' ? 'The download was declined.' : 'Could not save the file.')
+    }
+  }
+  const copy = async (label: string, make: () => string | Uint8Array) => {
+    try {
+      await navigator.clipboard.writeText(make() as string)
+      setMsg(`Copied ${label} to the clipboard.`)
+    } catch {
+      setMsg('Copying isn\u2019t allowed here. Use the download instead.')
+    }
+  }
+  return (
+    <>
+      <p className="modal-sub">Exports reflect your current edits. Mermaid files render on GitHub, Notion and Confluence; DBML opens in dbdiagram.io.</p>
+      {groups.map((g) => (
+        <section key={g.title} className="docgrp">
+          <h3>{g.title}</h3>
+          <p className="modal-sub">{g.note}</p>
+          <div className="btn-row">
+            {g.items.map((it) => (
+              <span key={it.file} className="docitem">
+                <button type="button" className="btn small" onClick={() => download(it.file, it.make)}>{it.label}</button>
+                {it.text && <button type="button" className="btn small ghost" aria-label={`Copy ${it.label}`} onClick={() => copy(it.label, it.make)}>Copy</button>}
+              </span>
+            ))}
+          </div>
+        </section>
+      ))}
+      {msg && <p className="note ok" role="status">{msg}</p>}
+      <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+    </>
   )
 }

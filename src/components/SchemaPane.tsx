@@ -11,8 +11,10 @@ const GAP_Y = 30
  * Shows one system's schema filling in: a small relationship map of its entities, and a
  * card per entity whose fields gain values as steps land.
  */
-export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, follow, onFollow }: {
+export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, follow, onFollow, mappingHints }: {
   scenario: Scenario
+  /** For fields filled by the last step's mappings: "entity|field" to where the value came from. */
+  mappingHints: Map<string, string>
   snap: Snapshot
   /** Index of the most recently landed step, or -1. Fields it changed are highlighted. */
   lastLanded: number
@@ -62,7 +64,7 @@ export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, fol
           <div className="cards">
             {entities.map((e) => (
               <EntityCard key={e.id} entity={e} concept={e.conceptId ? concepts.get(e.conceptId) : undefined}
-                records={recordsOf(e)} scenario={scenario} snap={snap} lastLanded={lastLanded} />
+                records={recordsOf(e)} scenario={scenario} snap={snap} lastLanded={lastLanded} hints={mappingHints} />
             ))}
           </div>
         </>
@@ -126,8 +128,9 @@ function RelationshipMap({ entities, concepts, snap, lastLanded }: {
   )
 }
 
-function EntityCard({ entity, concept, records, scenario, snap, lastLanded }: {
+function EntityCard({ entity, concept, records, scenario, snap, lastLanded, hints }: {
   entity: Entity; concept?: Concept; records: RecordState[]; scenario: Scenario; snap: Snapshot; lastLanded: number
+  hints: Map<string, string>
 }) {
   const ents = entityIndex(scenario)
   const r = records[0]
@@ -136,7 +139,7 @@ function EntityCard({ entity, concept, records, scenario, snap, lastLanded }: {
     <article className={`card${r ? ' has' : ''}${isNew ? ' fresh' : ''}`}
       style={{ ['--c' as string]: concept?.color ?? 'var(--muted)' }}>
       <header>
-        <span className="chip-icon">{concept && <Icon name={concept.icon} size={16} strokeWidth={2.2} />}</span>
+        <span className="chip-icon">{(entity.icon ?? concept?.icon) && <Icon name={(entity.icon ?? concept?.icon)!} size={16} strokeWidth={2.2} />}</span>
         <h3>{entity.name}</h3>
         {concept && <span className="concept-name">{concept.name}</span>}
       </header>
@@ -160,10 +163,11 @@ function EntityCard({ entity, concept, records, scenario, snap, lastLanded }: {
               <dd key={fresh ? `f${lastLanded}` : 'v'}>
                 {v === undefined ? <span className="blank">empty</span> : target && targetEnt ? (
                   <span className="ref" style={{ ['--c' as string]: targetConcept?.color ?? 'var(--muted)' }}>
-                    {targetConcept && <Icon name={targetConcept.icon} size={13} strokeWidth={2.4} />}
+                    {(targetEnt.icon ?? targetConcept?.icon) && <Icon name={(targetEnt.icon ?? targetConcept?.icon)!} size={13} strokeWidth={2.4} />}
                     {targetSystem ? `${targetSystem} ` : ''}{targetEnt.name} {displayValue(v, snap, scenario)}
                   </span>
                 ) : displayValue(v, snap, scenario)}
+                {fresh && hints.get(`${entity.id}|${f.name}`) && <small className="from">{hints.get(`${entity.id}|${f.name}`)}</small>}
               </dd>
             </div>
           )
