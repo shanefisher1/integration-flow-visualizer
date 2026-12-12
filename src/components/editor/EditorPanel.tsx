@@ -17,7 +17,7 @@ export function EditorPanel(p: {
   resetToSample: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
   onClose: () => void
-  onOpenImport: () => void
+  onOpenImport: (tab: 'sequence' | 'erd', into?: string) => void
   currentStep: number
   onSelectStep: (i: number) => void
   schemaSystem: string
@@ -43,11 +43,12 @@ export function EditorPanel(p: {
       </div>
       <div className="editor-body">
         {tab === 'steps' && (
-          <StepsEditor scenario={p.scenario} edit={p.edit} current={p.currentStep} onSelect={p.onSelectStep} onOpenImport={p.onOpenImport}
+          <StepsEditor scenario={p.scenario} edit={p.edit} current={p.currentStep} onSelect={p.onSelectStep} onOpenImport={() => p.onOpenImport('sequence')}
             onShowMappings={(id) => { setMapFilter(id); setTab('mappings') }} />
         )}
         {tab === 'systems' && <SystemsEditor scenario={p.scenario} edit={p.edit} />}
-        {tab === 'schemas' && <SchemaEditor scenario={p.scenario} edit={p.edit} systemId={p.schemaSystem} onSystem={p.onSchemaSystem} />}
+        {tab === 'schemas' && <SchemaEditor scenario={p.scenario} edit={p.edit} systemId={p.schemaSystem} onSystem={p.onSchemaSystem}
+          onOpenImport={(into) => p.onOpenImport('erd', into)} />}
         {tab === 'mappings' && <MappingsEditor scenario={p.scenario} edit={p.edit} stepFilter={mapFilter} onStepFilter={setMapFilter} />}
         {tab === 'concepts' && <ConceptsEditor scenario={p.scenario} edit={p.edit} />}
         {tab === 'scenario' && <ScenarioEditor scenario={p.scenario} edit={p.edit} replace={p.replace} resetToSample={p.resetToSample} />}

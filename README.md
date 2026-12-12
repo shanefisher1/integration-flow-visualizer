@@ -45,10 +45,21 @@ icons and positions of systems whose names match, or start a new scenario. `alt`
 and `par` blocks are played in order, with the block label in the narration. Diagrams exported
 by this app round-trip, including the records each step creates.
 
+**Import → ERD or data dictionary** (also under Edit → Schemas) fills in the schemas from DBML,
+SQL `CREATE TABLE` scripts (Postgres, MySQL, SQL Server, including `pg_dump` output with keys added by
+`ALTER TABLE`), a Mermaid `erDiagram`, or a data dictionary as CSV, tab-separated text or an Excel
+workbook with Entity and Field columns. Schema names (or a System column) decide which system each
+table belongs to; you can send them to an existing system or a new one. Tables whose names match an
+entity in that system update it (new fields are added, types and keys follow the ERD; removing
+unlisted fields is optional), others are added. Foreign keys become links, and a key to another
+system's table becomes a cross-system id. Database types are simplified to string, email, number,
+currency, date, datetime and boolean, and each table gets a concept guess you can change. The app's
+own ERD and data dictionary exports round-trip.
+
 **Export → Diagrams and mappings** produces a sequence diagram (Mermaid or PlantUML), an ERD
 (Mermaid, DBML or SQL DDL), and the source-to-target mapping (Excel with a data dictionary sheet, or CSV).
 
-ERD import, AI-assisted mapping, and scenario comparison come next.
+AI-assisted mapping and scenario comparison come next.
 
 ## Run it
 

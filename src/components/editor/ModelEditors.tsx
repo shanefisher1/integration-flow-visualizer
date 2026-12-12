@@ -58,8 +58,8 @@ const KEYS = [
   { value: 'fk', label: 'Points to (same system)' }, { value: 'xref', label: 'Id from another system' },
 ]
 
-export function SchemaEditor({ scenario: s, edit, systemId, onSystem }: {
-  scenario: Scenario; edit: Edit; systemId: string; onSystem: (id: string) => void
+export function SchemaEditor({ scenario: s, edit, systemId, onSystem, onOpenImport }: {
+  scenario: Scenario; edit: Edit; systemId: string; onSystem: (id: string) => void; onOpenImport: (into: string) => void
 }) {
   const systems = s.participants.filter((p) => p.kind !== 'person')
   const sys = systems.find((p) => p.id === systemId) ?? systems[0]
@@ -72,7 +72,10 @@ export function SchemaEditor({ scenario: s, edit, systemId, onSystem }: {
       <Select id="schema-sys" label="System" value={sys.id} options={systems.map((p) => ({ value: p.id, label: p.name }))} onChange={onSystem} />
       {sys.kind === 'middleware' && <p className="hint">Integration hubs usually store nothing, but you can model staging tables here.</p>}
       {ents.map((e) => <EntityEditor key={e.id} s={s} e={e} edit={edit} conceptOpts={conceptOpts} />)}
-      <button type="button" className="btn small" onClick={() => edit((x) => addEntity(x, sys.id))}>Add entity to {sys.name}</button>
+      <div className="btn-row">
+        <button type="button" className="btn small" onClick={() => edit((x) => addEntity(x, sys.id))}>Add entity to {sys.name}</button>
+        <button type="button" className="btn small" onClick={() => onOpenImport(sys.id)}>Import an ERD</button>
+      </div>
     </div>
   )
 }

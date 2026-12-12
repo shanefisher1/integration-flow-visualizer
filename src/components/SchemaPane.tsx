@@ -74,6 +74,12 @@ export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, fol
   )
 }
 
+/** Lets snake_case names from databases wrap after an underscore instead of mid-word. */
+const soft = (name: string) => name.replace(/_/g, '_\u200b')
+
+/** Shrinks long entity names (common in imported database tables) to fit their box. */
+const fitLabel = (name: string) => (name.length > 14 ? { fontSize: `${Math.max(10.5, (14 * 14) / Math.min(name.length, 22))}px` } : undefined)
+
 function RelationshipMap({ entities, concepts, snap, lastLanded }: {
   entities: Entity[]; concepts: Map<string, Concept>; snap: Snapshot; lastLanded: number
 }) {
@@ -120,7 +126,10 @@ function RelationshipMap({ entities, concepts, snap, lastLanded }: {
             <g key={e.id} className={`ent${has ? ' has' : ''}${fresh ? ' fresh' : ''}`}
               style={{ ['--c' as string]: c?.color ?? 'var(--muted)' }}>
               <rect x={x} y={y} width={NODE_W} height={NODE_H} rx={10} />
-              <text x={x + NODE_W / 2} y={y + NODE_H / 2 + 5}>{e.name}</text>
+              <text x={x + NODE_W / 2} y={y + NODE_H / 2 + 5} style={fitLabel(e.name)}>
+                {e.name.length > 22 ? `${e.name.slice(0, 21)}…` : e.name}
+                <title>{e.name}</title>
+              </text>
             </g>
           )
         })}
@@ -141,7 +150,7 @@ function EntityCard({ entity, concept, records, scenario, snap, lastLanded, hint
       style={{ ['--c' as string]: concept?.color ?? 'var(--muted)' }}>
       <header>
         <span className="chip-icon">{(entity.icon ?? concept?.icon) && <Icon name={(entity.icon ?? concept?.icon)!} size={16} strokeWidth={2.2} />}</span>
-        <h3>{entity.name}</h3>
+        <h3>{soft(entity.name)}</h3>
         {concept && <span className="concept-name">{concept.name}</span>}
       </header>
       <dl>
@@ -157,7 +166,7 @@ function EntityCard({ entity, concept, records, scenario, snap, lastLanded, hint
           return (
             <div key={f.name} className={`row${fresh ? ' fresh' : ''}`}>
               <dt>
-                {f.name}
+                {soft(f.name)}
                 {f.key === 'pk' && <span className="key" title="Primary key">key</span>}
                 {f.key === 'xref' && <span className="key x" title="Holds another system's id">link</span>}
               </dt>

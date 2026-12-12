@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Participant, Scenario } from '../model/types'
+import { ErdImport } from './ErdImport'
 import { applyImport, parseSequence, type ImportMode, type ParsedDiagram } from '../import/sequence'
 
 const EXAMPLE = `sequenceDiagram
@@ -25,12 +26,40 @@ const EXAMPLE = `sequenceDiagram
 const KIND_LABEL: Record<Participant['kind'], string> = { person: 'Person', app: 'System', middleware: 'Integration hub' }
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
 
+export type ImportTab = 'sequence' | 'erd'
+
+/** The Import window: a sequence diagram for the flow, or an ERD for the schemas. */
+export function ImportDialog({ open, tab, onTab, onClose, scenario, onImport, preferSystem }: {
+  open: boolean
+  preferSystem?: string
+  tab: ImportTab
+  onTab: (t: ImportTab) => void
+  onClose: () => void
+  scenario: Scenario
+  onImport: (s: Scenario, message: string, focusSystem?: string) => void
+}) {
+  if (!open) return null
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="import-h" onClick={(e) => e.stopPropagation()}>
+        <h2 id="import-h">Import</h2>
+        <div className="tabs" role="tablist" aria-label="What to import">
+          <button type="button" role="tab" className="tab" id="itab-sequence" aria-selected={tab === 'sequence'} onClick={() => onTab('sequence')}>Sequence diagram (the flow)</button>
+          <button type="button" role="tab" className="tab" id="itab-erd" aria-selected={tab === 'erd'} onClick={() => onTab('erd')}>ERD or data dictionary (the schemas)</button>
+        </div>
+        {tab === 'sequence'
+          ? <SequenceImport scenario={scenario} onClose={onClose} onImport={onImport} />
+          : <ErdImport scenario={scenario} onClose={onClose} onImport={onImport} preferSystem={preferSystem} />}
+      </div>
+    </div>
+  )
+}
+
 /**
  * Paste or open a Mermaid or PlantUML sequence diagram, check what was understood, fix any
  * person/system guesses, then replace the flow or start a new scenario. Undo reverts it.
  */
-export function ImportDialog({ open, onClose, scenario, onImport }: {
-  open: boolean
+function SequenceImport({ onClose, scenario, onImport }: {
   onClose: () => void
   scenario: Scenario
   onImport: (s: Scenario, message: string) => void
@@ -45,8 +74,6 @@ export function ImportDialog({ open, onClose, scenario, onImport }: {
     try { return { d: parseSequence(text) } } catch (e) { return { error: (e as Error).message } }
   }, [text])
   const d = parsed.d && { ...parsed.d, participants: parsed.d.participants.map((p) => ({ ...p, kind: kinds[p.id] ?? p.kind })) }
-
-  if (!open) return null
 
   const match = (name: string, id: string) => mode === 'update'
     ? scenario.participants.find((x) => norm(x.name) === norm(name) || norm(x.id) === norm(id) || norm(x.detail ?? '') === norm(name))
@@ -67,9 +94,7 @@ export function ImportDialog({ open, onClose, scenario, onImport }: {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="import-h" onClick={(e) => e.stopPropagation()}>
-        <h2 id="import-h">Import a sequence diagram</h2>
+      <>
         <p className="modal-sub">Paste Mermaid or PlantUML, or open a .md, .mmd or .puml file. Each message becomes a step and each participant a person or system.</p>
 
         <div className="import-grid">
@@ -135,7 +160,6 @@ export function ImportDialog({ open, onClose, scenario, onImport }: {
             Import{d?.messages.length ? ` ${d.messages.length} steps` : ''}
           </button>
         </div>
-      </div>
-    </div>
+      </>
   )
 }

@@ -9,7 +9,7 @@ import { EquivalencePane } from './components/EquivalencePane'
 import { ExportDialog } from './components/ExportDialog'
 import { ThemeToggle } from './components/ThemeToggle'
 import { EditorPanel } from './components/editor/EditorPanel'
-import { ImportDialog } from './components/ImportDialog'
+import { ImportDialog, type ImportTab } from './components/ImportDialog'
 
 const viaText = {
   human: 'A person using a screen',
@@ -35,6 +35,14 @@ export default function App() {
   const [exporting, setExporting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [importTab, setImportTab] = useState<ImportTab>('sequence')
+  const [importInto, setImportInto] = useState<string | undefined>()
+  const openImport = (tab?: ImportTab, into?: string) => {
+    controls.pause()
+    if (tab) setImportTab(tab)
+    setImportInto(into)
+    setImporting(true)
+  }
   const [toast, setToast] = useState('')
   useEffect(() => {
     if (!toast) return
@@ -109,7 +117,7 @@ export default function App() {
           </div>
           <div className="top-actions no-export">
             <ThemeToggle />
-            <button type="button" className="btn" onClick={() => { controls.pause(); setImporting(true) }}>
+            <button type="button" className="btn" onClick={() => openImport()}>
               Import
             </button>
             <button type="button" className={`btn${editing ? ' on' : ''}`} aria-pressed={editing}
@@ -210,18 +218,20 @@ export default function App() {
           currentStep={idx}
           // Show the chosen step's result: just after its changes land.
           onSelectStep={(i) => controls.seek(Math.min(n, Math.max(0, i) + 0.99))}
-          onOpenImport={() => { controls.pause(); setImporting(true) }}
+          onOpenImport={(tab, into) => openImport(tab, into)}
           schemaSystem={systemId}
           onSchemaSystem={(id) => { setFollow(false); setPicked(id) }} />
       )}
 
       <ImportDialog open={importing} onClose={() => setImporting(false)} scenario={scenario}
-        onImport={(next, message) => {
+        tab={importTab} onTab={setImportTab} preferSystem={importInto}
+        onImport={(next, message, focus) => {
           sc.replace(next)
           setImporting(false)
+          setToast(message)
+          if (focus) { setFollow(false); setPicked(focus); return }
           controls.reset()
           setFollow(true)
-          setToast(message)
         }} />
 
       <ExportDialog open={exporting} onClose={() => setExporting(false)} n={n} secondsPerStep={STEP_SECONDS / speed}

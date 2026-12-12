@@ -132,11 +132,11 @@ button, select, input { font: inherit; color: inherit; }
 .card header { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
 .chip-icon { width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; background: var(--line); color: #fff; flex: none; }
 .card.has .chip-icon { background: var(--c); }
-.card h3 { margin: 0; font-size: 16px; }
-.concept-name { margin-left: auto; font-size: 12px; color: var(--muted); }
+.card h3 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: break-word; }
+.concept-name { margin-left: auto; padding-left: 6px; flex-shrink: 0; font-size: 12px; color: var(--muted); }
 .card dl { margin: 0; display: grid; gap: 1px; }
 .row { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 8px; font-size: 13.5px; padding: 3px 4px; border-radius: 6px; }
-.row dt { color: var(--muted); display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.row dt { color: var(--muted); display: flex; gap: 4px; align-items: center; flex-wrap: wrap; min-width: 0; overflow-wrap: break-word; }
 .row dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
 .row.fresh dd { animation: fill 1.4s ease-out; }
 .row.fresh { background: light-dark(#fff3ef, #3a1f18); }
@@ -298,3 +298,16 @@ textarea.code { width: 100%; min-height: 280px; font: 14px/1.45 ui-monospace, SF
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ERD import */
+.erd-group { margin-top: 10px; }
+.erd-group + .erd-group { border-top: 2px solid var(--line); padding-top: 8px; }
+.erd-sys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 6px; }
+.erd-sys select, .erd-sys input { font-size: 16px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+.erd-sys input { flex: 1; min-width: 120px; }
+.import-parts .ip-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.import-parts small.muted { color: var(--muted); font-size: 12.5px; }
+.ip-tag.new { color: var(--accent); border: 1px solid var(--accent); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 0 0 14px; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--accent); }
+.modal-sub code { font-size: 13px; }
