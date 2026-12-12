@@ -26,6 +26,18 @@ function at({ p0, c, p1 }: ReturnType<typeof curve>, t: number): Pt {
   return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1]]
 }
 
+/** Approximate curve length, so the live arrow can draw itself in with a dash offset. */
+function curveLength(cv: ReturnType<typeof curve>): number {
+  let len = 0
+  let prev = cv.p0
+  for (let i = 1; i <= 24; i++) {
+    const p = at(cv, i / 24)
+    len += Math.hypot(p[0] - prev[0], p[1] - prev[1])
+    prev = p
+  }
+  return len
+}
+
 const pathD = ({ p0, c, p1 }: ReturnType<typeof curve>) => `M${p0[0]} ${p0[1]} Q${c[0]} ${c[1]} ${p1[0]} ${p1[1]}`
 
 const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2)
@@ -94,7 +106,7 @@ export function FlowPane({ scenario, snapshots, t }: { scenario: Scenario; snaps
 
       {!self && (
         <path d={pathD(cv)} className="live" markerEnd="url(#arrow)"
-          pathLength={1} strokeDasharray="1" strokeDashoffset={1 - ease(progress)} />
+          strokeDasharray={curveLength(cv)} strokeDashoffset={curveLength(cv) * (1 - ease(progress))} />
       )}
 
       {scenario.participants.map((p) => (

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { leadConversion } from './model/leadConversion'
 import { buildSnapshots, currentStepIndex, entityIndex, landedCount } from './engine/timeline'
-import { usePlayer } from './engine/usePlayer'
+import { STEP_SECONDS, usePlayer } from './engine/usePlayer'
 import { FlowPane } from './components/FlowPane'
 import { Transport } from './components/Transport'
 import { SchemaPane } from './components/SchemaPane'
 import { EquivalencePane } from './components/EquivalencePane'
+import { ExportDialog } from './components/ExportDialog'
+import { ThemeToggle } from './components/ThemeToggle'
 
 const scenario = leadConversion
 
@@ -26,6 +28,10 @@ export default function App() {
   const landed = landedCount(t, n)
   const snap = snapshots[landed]
   const names = new Map(scenario.participants.map((p) => [p.id, p.name]))
+
+  const [exporting, setExporting] = useState(false)
+  const flowRef = useRef<HTMLElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
 
   const [follow, setFollow] = useState(true)
   const [picked, setPicked] = useState('mkt')
@@ -66,13 +72,22 @@ export default function App() {
           <h1>{scenario.name}</h1>
           <p>{scenario.summary}</p>
         </div>
-        <p className="sample">Sample scenario with made-up data</p>
+        <div className="top-actions">
+          <ThemeToggle />
+          <button type="button" className="btn primary" onClick={() => { controls.pause(); setExporting(true) }}>
+            Export GIF or video
+          </button>
+        </div>
       </header>
+      <p className="sample">Sample scenario with made-up data</p>
 
-      <main className="grid">
-        <section className="pane flowpane" aria-labelledby="flow-h">
+      <main className="grid" ref={mainRef}>
+        <section className="pane flowpane" aria-labelledby="flow-h" ref={flowRef}>
           <header className="pane-head">
-            <h2 id="flow-h">How the data moves</h2>
+            <div>
+              <h2 id="flow-h">Data journey</h2>
+              <p className="pane-sub">Each hand-off between people and systems, one step at a time.</p>
+            </div>
           </header>
           <FlowPane scenario={scenario} snapshots={snapshots} t={t} />
           <div className="caption" aria-live="polite">
@@ -84,8 +99,8 @@ export default function App() {
             <p className="caption-title">{step.label}</p>
             <p className="caption-body">{step.narration}</p>
           </div>
-          <Transport t={t} n={n} mode={mode} speed={speed} controls={controls} steps={scenario.steps} />
-          <details className="steplist">
+          <div className="no-export"><Transport t={t} n={n} mode={mode} speed={speed} controls={controls} steps={scenario.steps} /></div>
+          <details className="steplist no-export">
             <summary>All {n} steps</summary>
             <ol>
               {scenario.steps.map((s, i) => (
@@ -106,6 +121,10 @@ export default function App() {
 
         <EquivalencePane scenario={scenario} snap={snap} lastLanded={landed - 1} />
       </main>
+
+      <ExportDialog open={exporting} onClose={() => setExporting(false)} n={n} secondsPerStep={STEP_SECONDS / speed}
+        seek={controls.seek} name={scenario.name}
+        getNode={(area) => (area === 'flow' ? flowRef.current : mainRef.current)} />
     </div>
   )
 }

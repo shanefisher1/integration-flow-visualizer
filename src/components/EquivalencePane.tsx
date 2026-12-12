@@ -21,8 +21,10 @@ export function EquivalencePane({ scenario, snap, lastLanded }: {
   return (
     <section className="pane equiv" aria-labelledby="equiv-h">
       <header className="pane-head">
-        <h2 id="equiv-h">Same thing, different systems</h2>
-        <p className="pane-sub">Matching things share a color and icon. A solid tie means one system stores the other's id, so they can find each other's copy. A dashed tie means they hold the same thing with no id link.</p>
+        <div>
+          <h2 id="equiv-h">Matching records across systems</h2>
+          <p className="pane-sub">Matching things share a color and icon. A solid tie means one system stores the other's id, so they can find each other's copy. A dashed tie means they hold the same thing with no id link.</p>
+        </div>
       </header>
       <div className="eq-scroll">
         <div className="eq-grid" style={{ ['--cols' as string]: systems.length }}>

@@ -14,6 +14,13 @@ integration. It plays a flow like a live sequence diagram and, in step with it, 
 Playback works like a CD transport: play or pause (Space), rewind (R), step back and forward
 (arrow keys), reset (Home), jump to the end (End), change speed, or scrub the timeline.
 
+**Export** records the whole flow as an MP4 video or an animated GIF, either the data journey
+alone or all three panes, at the speed set in the player. It films the app frame by frame
+(`src/export/exporter.ts`), so the result is smooth however long each frame takes to capture.
+MP4 needs a browser with WebCodecs (current Chrome, Edge, Safari or Firefox).
+
+The theme toggle switches between light, dark, and matching the device.
+
 This is the first prototype. The scenario is hand-written; importers for sequence diagrams and
 ERDs, AI-assisted mapping, and scenario comparison come next.
 

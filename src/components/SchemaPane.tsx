@@ -30,7 +30,10 @@ export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, fol
   return (
     <section className="pane schema" aria-labelledby="schema-h">
       <header className="pane-head">
-        <h2 id="schema-h">Inside each system</h2>
+        <div>
+          <h2 id="schema-h">What each system stores</h2>
+          <p className="pane-sub">Records and their links fill in as each step lands.</p>
+        </div>
         <label className="follow">
           <input id="follow" type="checkbox" checked={follow} onChange={(e) => onFollow(e.target.checked)} />
           Follow the action
