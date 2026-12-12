@@ -9,6 +9,7 @@ import { EquivalencePane } from './components/EquivalencePane'
 import { ExportDialog } from './components/ExportDialog'
 import { ThemeToggle } from './components/ThemeToggle'
 import { EditorPanel } from './components/editor/EditorPanel'
+import { ImportDialog } from './components/ImportDialog'
 
 const viaText = {
   human: 'A person using a screen',
@@ -33,6 +34,13 @@ export default function App() {
 
   const [exporting, setExporting] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [toast, setToast] = useState('')
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(''), 9000)
+    return () => clearTimeout(id)
+  }, [toast])
   const flowRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLElement>(null)
 
@@ -76,7 +84,7 @@ export default function App() {
         else sc.undo()
         return
       }
-      if (typing || e.metaKey || e.ctrlKey || e.altKey || exporting) return
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || exporting || importing) return
       const map: Record<string, () => void> = {
         ' ': controls.toggle, ArrowRight: controls.next, ArrowLeft: controls.prev,
         Home: controls.reset, End: controls.end, r: controls.rewind, R: controls.rewind,
@@ -89,7 +97,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [controls, editing, exporting, sc])
+  }, [controls, editing, exporting, importing, sc])
 
   return (
     <div className={`app${editing ? ' with-editor' : ''}`}>
@@ -101,6 +109,9 @@ export default function App() {
           </div>
           <div className="top-actions no-export">
             <ThemeToggle />
+            <button type="button" className="btn" onClick={() => { controls.pause(); setImporting(true) }}>
+              Import
+            </button>
             <button type="button" className={`btn${editing ? ' on' : ''}`} aria-pressed={editing}
               onClick={() => { controls.pause(); setEditing(!editing) }}>
               {editing ? 'Close editor' : 'Edit'}
@@ -111,6 +122,13 @@ export default function App() {
           </div>
         </header>
         <p className="sample">Sample scenario with made-up data. Edits are saved in this browser.</p>
+        {toast && (
+          <div className="toast no-export" role="status">
+            <span>{toast}</span>
+            <button type="button" className="btn small" onClick={() => { sc.undo(); setToast('Import undone.') }}>Undo</button>
+            <button type="button" className="ibtn" aria-label="Dismiss" onClick={() => setToast('')}>×</button>
+          </div>
+        )}
 
         <main className="grid" ref={mainRef}>
           <section className="pane flowpane" aria-labelledby="flow-h" ref={flowRef}>
@@ -192,9 +210,19 @@ export default function App() {
           currentStep={idx}
           // Show the chosen step's result: just after its changes land.
           onSelectStep={(i) => controls.seek(Math.min(n, Math.max(0, i) + 0.99))}
+          onOpenImport={() => { controls.pause(); setImporting(true) }}
           schemaSystem={systemId}
           onSchemaSystem={(id) => { setFollow(false); setPicked(id) }} />
       )}
+
+      <ImportDialog open={importing} onClose={() => setImporting(false)} scenario={scenario}
+        onImport={(next, message) => {
+          sc.replace(next)
+          setImporting(false)
+          controls.reset()
+          setFollow(true)
+          setToast(message)
+        }} />
 
       <ExportDialog open={exporting} onClose={() => setExporting(false)} n={n} secondsPerStep={STEP_SECONDS / speed}
         seek={controls.seek} name={scenario.name} scenario={scenario}

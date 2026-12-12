@@ -55,8 +55,9 @@ export function SchemaPane({ scenario, snap, lastLanded, systemId, onSystem, fol
 
       {entities.length === 0 ? (
         <p className="empty">
-          The {system.name.toLowerCase()} passes data between systems and reshapes it on the way.
-          It keeps no records of its own, so there is no schema to fill in.
+          {system.kind === 'middleware'
+            ? `The ${system.name.toLowerCase()} passes data between systems and reshapes it on the way. It keeps no records of its own, so there is no schema to fill in.`
+            : `${system.name} has no schema yet. Add its entities and fields under Edit, then Schemas.`}
         </p>
       ) : (
         <>

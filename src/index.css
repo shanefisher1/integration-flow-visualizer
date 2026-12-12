@@ -254,6 +254,26 @@ button, select, input { font: inherit; color: inherit; }
 .docgrp h3 { margin: 0 0 2px; font-size: 16px; }
 .docitem { display: inline-flex; gap: 2px; }
 
+/* Import dialog and notices */
+.modal.wide { width: min(900px, 100%); }
+.import-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-bottom: 12px; }
+@media (max-width: 720px) { .import-grid { grid-template-columns: minmax(0, 1fr); } }
+textarea.code { width: 100%; min-height: 280px; font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink);
+  background: var(--ghost); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: vertical; }
+.import-preview { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-height: 340px; overflow: auto; }
+.import-stat { margin: 0 0 8px; font-size: 14px; }
+.import-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.import-parts li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
+.import-parts select { font-size: 16px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+.ip-tag { font-size: 12.5px; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.ip-tag.ok { color: var(--ok); border: 1px solid var(--ok); }
+.import-warn { margin-top: 8px; font-size: 13px; color: var(--warn); }
+.import-warn ul { padding-left: 18px; margin: 4px 0 0; }
+.toast { display: flex; gap: 10px; align-items: center; background: var(--ink); color: var(--panel); border-radius: 12px; padding: 8px 8px 8px 14px; margin: -6px 0 14px; font-size: 14px; }
+.toast span { flex: 1; }
+.toast .btn { color: var(--ink); }
+.toast .ibtn { background: none; color: var(--panel); border-color: transparent; font-size: 20px; }
+
 /* Export dialog. While recording, the controls are hidden so they stay out of the picture. */
 .exporting .no-export { display: none; }
 .modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: grid; place-items: center; padding: 16px; z-index: 10; }

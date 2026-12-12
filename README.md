@@ -37,10 +37,18 @@ and is saved in the browser as you go.
   Concepts, entities and systems can each take any icon from the built-in library (Lucide, ISC license).
 - **Scenario**: name and summary, save or open a scenario `.json` file, or reset to the sample.
 
+**Import** reads a Mermaid or PlantUML sequence diagram (pasted, or a .md, .mmd or .puml file) and
+turns it into the flow: participants become people or systems (actors are people; names like
+"hub", "ESB" or "Kafka" become integration hubs; you can change any guess in the preview), and
+each message becomes a step. You can replace the flow in the current scenario, keeping the schemas,
+icons and positions of systems whose names match, or start a new scenario. `alt`, `opt`, `loop`
+and `par` blocks are played in order, with the block label in the narration. Diagrams exported
+by this app round-trip, including the records each step creates.
+
 **Export → Diagrams and mappings** produces a sequence diagram (Mermaid or PlantUML), an ERD
 (Mermaid, DBML or SQL DDL), and the source-to-target mapping (Excel with a data dictionary sheet, or CSV).
 
-Importers for sequence diagrams and ERDs, AI-assisted mapping, and scenario comparison come next.
+ERD import, AI-assisted mapping, and scenario comparison come next.
 
 ## Run it
 

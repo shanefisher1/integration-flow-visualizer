@@ -149,6 +149,9 @@ export function FlowPane({ scenario, snapshots, t, onMove }: {
   )
 }
 
+/** Shrinks long names so they stay inside a tile: full size up to `chars` characters, never below 11px. */
+const fit = (text: string, chars: number, size: number) => Math.max(11, Math.min(size, (size * chars) / Math.max(1, text.length)))
+
 export const participantIcon = (p: Participant) =>
   p.icon ?? (p.kind === 'person' ? 'user' : p.kind === 'middleware' ? 'hub' : 'app')
 
@@ -174,7 +177,8 @@ function ParticipantNode({ p, active, receiving, held, concepts, onPointerDown, 
     <g className={`node ${p.kind}${active ? ' active' : ''}${receiving ? ' receiving' : ''}`} {...dragProps}>
       <rect x={x - TILE_W / 2} y={y - TILE_H / 2} width={TILE_W} height={TILE_H} rx={14} className="node-bg" />
       <SvgIcon name={participantIcon(p)} x={x - TILE_W / 2 + 22} y={y - TILE_H / 2 + 24} size={20} />
-      <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 30} className="node-name" textAnchor="start">{p.name}</text>
+      <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 30} className="node-name" textAnchor="start"
+        style={{ fontSize: fit(p.name, 13, 17) }}>{p.name}</text>
       <text x={x - TILE_W / 2 + 14} y={y - TILE_H / 2 + 50} className="node-detail" textAnchor="start">{p.detail}</text>
       {p.kind === 'middleware' && (
         <text x={x - TILE_W / 2 + 14} y={y + TILE_H / 2 - 14} className="node-detail" textAnchor="start">Stores no records</text>

@@ -17,6 +17,7 @@ export function EditorPanel(p: {
   resetToSample: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
   onClose: () => void
+  onOpenImport: () => void
   currentStep: number
   onSelectStep: (i: number) => void
   schemaSystem: string
@@ -42,7 +43,7 @@ export function EditorPanel(p: {
       </div>
       <div className="editor-body">
         {tab === 'steps' && (
-          <StepsEditor scenario={p.scenario} edit={p.edit} current={p.currentStep} onSelect={p.onSelectStep}
+          <StepsEditor scenario={p.scenario} edit={p.edit} current={p.currentStep} onSelect={p.onSelectStep} onOpenImport={p.onOpenImport}
             onShowMappings={(id) => { setMapFilter(id); setTab('mappings') }} />
         )}
         {tab === 'systems' && <SystemsEditor scenario={p.scenario} edit={p.edit} />}

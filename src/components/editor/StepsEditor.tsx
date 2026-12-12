@@ -35,8 +35,9 @@ function recordsBefore(s: Scenario, i: number, upToOp = 0): Rec[] {
   return out
 }
 
-export function StepsEditor({ scenario: s, edit, current, onSelect, onShowMappings }: {
+export function StepsEditor({ scenario: s, edit, current, onSelect, onShowMappings, onOpenImport }: {
   scenario: Scenario; edit: Edit; current: number; onSelect: (i: number) => void; onShowMappings: (stepId: string) => void
+  onOpenImport: () => void
 }) {
   const issues = useMemo(() => validate(s), [s])
   const people = s.participants.map((p) => ({ value: p.id, label: p.name, group: p.kind === 'person' ? 'People' : 'Systems' }))
@@ -132,9 +133,12 @@ export function StepsEditor({ scenario: s, edit, current, onSelect, onShowMappin
           )
         })}
       </ol>
-      <button type="button" className="btn" onClick={() => { edit((x) => addStep(x, x.steps.length - 1)); onSelect(s.steps.length) }}>
-        Add step at the end
-      </button>
+      <div className="btn-row">
+        <button type="button" className="btn" onClick={() => { edit((x) => addStep(x, x.steps.length - 1)); onSelect(s.steps.length) }}>
+          Add step at the end
+        </button>
+        <button type="button" className="btn" onClick={onOpenImport}>Import a sequence diagram</button>
+      </div>
     </div>
   )
 }
