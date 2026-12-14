@@ -12,6 +12,8 @@ export interface ParsedMessage { from: string; to: string; label: string; via: S
 export interface ParsedDiagram {
   format: 'mermaid' | 'plantuml'
   title?: string
+  /** Notes that come before the first message, such as a heading over the whole diagram. */
+  intro?: string
   participants: ParsedParticipant[]
   messages: ParsedMessage[]
   warnings: string[]
@@ -80,7 +82,8 @@ class Builder {
     const ppl = new Set(this.participants.filter((p) => p.kind === 'person').map((p) => p.id))
     for (const m of this.messages) if (m.via !== 'internal' && (ppl.has(m.from) || ppl.has(m.to))) m.via = 'human'
     if (!this.messages.length) this.warnings.unshift('No messages were found.')
-    return { format, title: this.title, participants: this.participants, messages: this.messages, warnings: this.warnings }
+    const intro = this.pendingNotes.join(' ') || undefined
+    return { format, title: this.title, intro, participants: this.participants, messages: this.messages, warnings: this.warnings }
   }
 }
 
@@ -95,7 +98,7 @@ function parseMermaid(src: string): ParsedDiagram {
     if ((m = line.match(/^(?:create\s+)?(participant|actor)\s+(.+?)(?:@\{(.*)\})?(?:\s+as\s+(.+))?$/))) {
       const id = m[2].trim()
       const type = m[3]?.match(/"type"\s*:\s*"(\w+)"/)?.[1]
-      b.declare(id, clean(m[4] ?? id), type ?? m[1])
+      b.declare(unquote(id), clean(unquote(m[4] ?? id)), type ?? m[1])
       continue
     }
     if ((m = line.match(/^(alt|else|opt|loop|par|and|critical|option|break|rect|box)\b\s*(.*)$/))) {
@@ -109,7 +112,7 @@ function parseMermaid(src: string): ParsedDiagram {
     if ((m = line.match(arrow))) {
       const a = m[2]
       const via: Step['via'] = a.includes(')') ? 'event' : a.startsWith('--') ? 'api' : 'api'
-      b.message(m[1].trim(), m[4].trim(), m[5], via)
+      b.message(unquote(m[1]), unquote(m[4]), m[5], via)
       continue
     }
     b.warnings.push(`Skipped a line I couldn't read: ${line.slice(0, 80)}`)
@@ -190,16 +193,31 @@ const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
  * current scenario's by name or id, so their schemas, icons and positions carry over; steps are
  * replaced, and mappings stay but lose their step links. In "new" mode everything starts fresh.
  */
-export function applyImport(current: Scenario, d: ParsedDiagram, mode: ImportMode): { scenario: Scenario; summary: ImportSummary } {
+/** The current participant a diagram participant stands for: same name, id, or product name. */
+export function matchParticipant(current: Scenario, p: { id: string; name: string }): Participant | undefined {
+  const product = (x: Participant) => norm((x.detail ?? '').replace(/^e\.?g\.?\s*/i, ''))
+  return current.participants.find((x) => norm(x.name) === norm(p.name) || (p.id.length > 1 && norm(x.id) === norm(p.id)) || (product(x) !== '' && product(x) === norm(p.name)))
+}
+
+/**
+ * Builds a scenario from a parsed diagram. In "update" mode, participants are matched to the
+ * current scenario's by name or id (or as `assign` says: an existing participant id, or '' for a
+ * new one), so their schemas, icons and positions carry over; steps are replaced, and mappings
+ * stay but lose their step links. In "new" mode everything starts fresh.
+ */
+export function applyImport(current: Scenario, d: ParsedDiagram, mode: ImportMode, assign: Record<string, string> = {}): { scenario: Scenario; summary: ImportSummary } {
   const base: Scenario = mode === 'new'
-    ? { id: uid('scn'), name: d.title ?? 'Imported flow', summary: '', participants: [], entities: [], concepts: current.concepts, steps: [], mappings: [] }
-    : { ...current, name: d.title ?? current.name }
+    ? { id: uid('scn'), name: d.title ?? 'Imported flow', summary: d.intro ?? '', participants: [], entities: [], concepts: current.concepts, steps: [], mappings: [] }
+    : { ...current, name: d.title ?? current.name, summary: d.intro ?? current.summary }
   const participants = [...base.participants]
   const idMap = new Map<string, string>()
   const matched: string[] = [], added: string[] = []
 
   for (const p of d.participants) {
-    const hit = participants.find((x) => norm(x.name) === norm(p.name) || norm(x.id) === norm(p.id) || norm(x.detail ?? '') === norm(p.name))
+    const chosen = assign[p.id]
+    const hit = mode === 'new' ? undefined
+      : chosen !== undefined ? participants.find((x) => x.id === chosen)
+      : matchParticipant({ ...base, participants }, p)
     if (hit) { idMap.set(p.id, hit.id); matched.push(hit.name); continue }
     const np: Participant = { id: uid(p.kind === 'person' ? 'p' : 'sys'), name: p.name, detail: '', kind: p.kind, at: [0, 0] }
     np.at = freeSpot({ ...base, participants }, p.kind)
@@ -239,7 +257,7 @@ export function applyImport(current: Scenario, d: ParsedDiagram, mode: ImportMod
     if (m.block) narration.unshift(`(${m.block})`)
     const carries = ops.length ? undefined : guessCarries(m.label)
     return {
-      id: uid('s'), from, to, via: m.via, label: m.label || 'Message',
+      id: uid('s'), from, to, via: from === to ? 'internal' : m.via, label: m.label || 'Message',
       narration: narration.join(' '), ops, ...(carries?.length ? { carries } : {}),
     }
   })

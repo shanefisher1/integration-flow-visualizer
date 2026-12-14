@@ -68,4 +68,39 @@ describe('sequence import', () => {
   it('rejects text that is not a sequence diagram', () => {
     expect(() => parseSequence('hello world')).toThrow()
   })
+
+  it('reads quoted participant names, a leading note, and lets the person reuse existing systems', () => {
+    const src = [
+      'sequenceDiagram',
+      '  participant S as "Salesforce Lead Management"',
+      '  participant D as "Drafter"',
+      '  participant C as "Curator / BigQuery"',
+      '  Note over S,C: Salesforce-led hybrid (option 3)',
+      '  activate S',
+      '  S->>S: 2: Qualify lead',
+      '  S->>D: 4: Convert lead',
+      '  D->>C: 13: Send contract and roster data',
+      '  Note over C: How do we surface this?<br/>And correct it?',
+      '  deactivate S',
+    ].join('\n')
+    const d = parseSequence(src)
+    expect(d.warnings).toEqual([])
+    expect(d.participants.map((p) => p.name)).toEqual(['Salesforce Lead Management', 'Drafter', 'Curator / BigQuery'])
+    expect(d.intro).toBe('Salesforce-led hybrid (option 3)')
+    expect(d.messages[2].notes).toEqual(['How do we surface this? And correct it?'])
+
+    const fresh = applyImport(s, d, 'new')
+    expect(fresh.scenario.summary).toBe('Salesforce-led hybrid (option 3)')
+    expect(fresh.scenario.participants.map((p) => p.name)).toEqual(['Salesforce Lead Management', 'Drafter', 'Curator / BigQuery'])
+
+    // Reuse CRM for S and Contracts for D: their schemas and positions carry over.
+    const { scenario, summary } = applyImport(s, d, 'update', { S: 'crm', D: 'clm', C: '' })
+    expect(summary.matched).toEqual(['CRM', 'Contracts'])
+    expect(summary.added).toEqual(['Curator / BigQuery'])
+    expect(scenario.steps.map((x) => [x.from, x.to])).toEqual([['crm', 'crm'], ['crm', 'clm'], ['clm', expect.stringMatching(/^sys/)]])
+    const added = scenario.participants.at(-1)!
+    for (const p of scenario.participants.slice(0, -1)) {
+      expect(Math.abs(p.at[0] - added.at[0]) > 100 || Math.abs(p.at[1] - added.at[1]) > 60).toBe(true)
+    }
+  })
 })

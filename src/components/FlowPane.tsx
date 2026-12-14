@@ -150,6 +150,19 @@ export function FlowPane({ scenario, snapshots, t, onMove }: {
 }
 
 /** Shrinks long names so they stay inside a tile: full size up to `chars` characters, never below 11px. */
+/**
+ * Splits a long system name over two lines at the space nearest the middle, so names such as
+ * "Salesforce Account & Contract Management" stay inside the tile. Very long names are cut.
+ */
+function wrapName(name: string): string[] {
+  if (name.length <= 16) return [name]
+  const spaces = [...name.matchAll(/ /g)].map((m) => m.index!)
+  if (!spaces.length) return [name]
+  const at = spaces.reduce((b, i) => (Math.abs(i - name.length / 2) < Math.abs(b - name.length / 2) ? i : b))
+  const cut = (x: string) => (x.length > 22 ? `${x.slice(0, 21)}…` : x)
+  return [cut(name.slice(0, at)), cut(name.slice(at + 1))]
+}
+
 const fit = (text: string, chars: number, size: number) => Math.max(11, Math.min(size, (size * chars) / Math.max(1, text.length)))
 
 export const participantIcon = (p: Participant) =>
@@ -161,6 +174,8 @@ function ParticipantNode({ p, active, receiving, held, concepts, onPointerDown, 
   onPointerDown?: (e: React.PointerEvent) => void; dragging?: boolean
 }) {
   const [x, y] = p.at
+  const lines = wrapName(p.name)
+  const nameSize = Math.min(15, ...lines.map((l) => fit(l, 15, 15)))
   const dragProps = onPointerDown ? { onPointerDown, style: { cursor: dragging ? 'grabbing' : 'grab' } } : {}
   if (p.kind === 'person') {
     return (
@@ -177,9 +192,16 @@ function ParticipantNode({ p, active, receiving, held, concepts, onPointerDown, 
     <g className={`node ${p.kind}${active ? ' active' : ''}${receiving ? ' receiving' : ''}`} {...dragProps}>
       <rect x={x - TILE_W / 2} y={y - TILE_H / 2} width={TILE_W} height={TILE_H} rx={14} className="node-bg" />
       <SvgIcon name={participantIcon(p)} x={x - TILE_W / 2 + 22} y={y - TILE_H / 2 + 24} size={20} />
-      <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 30} className="node-name" textAnchor="start"
-        style={{ fontSize: fit(p.name, 13, 17) }}>{p.name}</text>
-      <text x={x - TILE_W / 2 + 14} y={y - TILE_H / 2 + 50} className="node-detail" textAnchor="start">{p.detail}</text>
+      {lines.length === 1 ? (
+        <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 30} className="node-name" textAnchor="start"
+          style={{ fontSize: fit(p.name, 13, 17) }}>{p.name}</text>
+      ) : (
+        <text x={x - TILE_W / 2 + 40} y={y - TILE_H / 2 + 24} className="node-name" textAnchor="start" style={{ fontSize: nameSize }}>
+          {lines.map((l, i) => <tspan key={i} x={x - TILE_W / 2 + 40} dy={i ? nameSize * 1.15 : 0}>{l}</tspan>)}
+          <title>{p.name}</title>
+        </text>
+      )}
+      <text x={x - TILE_W / 2 + 14} y={y - TILE_H / 2 + (lines.length > 1 ? 58 : 50)} className="node-detail" textAnchor="start">{p.detail}</text>
       {p.kind === 'middleware' && (
         <text x={x - TILE_W / 2 + 14} y={y + TILE_H / 2 - 14} className="node-detail" textAnchor="start">Stores no records</text>
       )}
@@ -238,7 +260,9 @@ function labelPlacement(from: Participant, to: Participant): { at: Pt; side: boo
 /** The step's label, beside a mostly vertical message or above a mostly horizontal one, clear of the packet. */
 function Label({ at: [x, y], text, side }: { at: Pt; text: string; side?: boolean }) {
   const w = text.length * 7.6 + 24
-  const cx = side ? x + w / 2 + 28 : x
+  // Beside the line, on the right unless that runs off the map; above, kept inside the map.
+  const right = x + w + 28 <= W - 4
+  const cx = side ? (right ? x + w / 2 + 28 : x - w / 2 - 28) : Math.min(W - 4 - w / 2, Math.max(4 + w / 2, x))
   const cy = side ? y + 13 : y - 26
   return (
     <g className="step-label">

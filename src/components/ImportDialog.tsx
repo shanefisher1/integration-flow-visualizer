@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Participant, Scenario } from '../model/types'
 import { ErdImport } from './ErdImport'
-import { applyImport, parseSequence, type ImportMode, type ParsedDiagram } from '../import/sequence'
+import { applyImport, matchParticipant, parseSequence, type ImportMode, type ParsedDiagram } from '../import/sequence'
 
 const EXAMPLE = `sequenceDiagram
   title Order to cash
@@ -24,7 +24,6 @@ const EXAMPLE = `sequenceDiagram
 `
 
 const KIND_LABEL: Record<Participant['kind'], string> = { person: 'Person', app: 'System', middleware: 'Integration hub' }
-const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export type ImportTab = 'sequence' | 'erd'
 
@@ -65,23 +64,41 @@ function SequenceImport({ onClose, scenario, onImport }: {
   onImport: (s: Scenario, message: string) => void
 }) {
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<ImportMode>('update')
-  const [kinds, setKinds] = useState<Record<string, Participant['kind']>>({})
+  const [modePick, setMode] = useState<ImportMode | null>(null)
+  /** Per diagram participant: "new:<kind>" or "use:<existing participant id>". */
+  const [picks, setPicks] = useState<Record<string, string>>({})
   const file = useRef<HTMLInputElement>(null)
 
   const parsed = useMemo((): { d?: ParsedDiagram; error?: string } => {
     if (!text.trim()) return {}
     try { return { d: parseSequence(text) } } catch (e) { return { error: (e as Error).message } }
   }, [text])
-  const d = parsed.d && { ...parsed.d, participants: parsed.d.participants.map((p) => ({ ...p, kind: kinds[p.id] ?? p.kind })) }
-
-  const match = (name: string, id: string) => mode === 'update'
-    ? scenario.participants.find((x) => norm(x.name) === norm(name) || norm(x.id) === norm(id) || norm(x.detail ?? '') === norm(name))
-    : undefined
+  const auto = new Map((parsed.d?.participants ?? []).map((p) => [p.id, matchParticipant(scenario, p)]))
+  const autoCount = [...auto.values()].filter(Boolean).length
+  // With nothing in common, a new scenario is the better default; the person can still reuse systems.
+  const mode: ImportMode = modePick ?? (parsed.d && autoCount === 0 ? 'new' : 'update')
+  const pickOf = (p: { id: string; kind: Participant['kind'] }) => {
+    const v = picks[p.id]
+    if (v && (mode === 'update' || v.startsWith('new:'))) return v
+    const hit = mode === 'update' ? auto.get(p.id) : undefined
+    return hit ? `use:${hit.id}` : `new:${p.kind}`
+  }
+  const d = parsed.d && {
+    ...parsed.d,
+    participants: parsed.d.participants.map((p) => {
+      const v = pickOf(p)
+      return v.startsWith('new:') ? { ...p, kind: v.slice(4) as Participant['kind'] } : p
+    }),
+  }
+  const assign = Object.fromEntries((d?.participants ?? []).map((p) => {
+    const v = pickOf(p)
+    return [p.id, v.startsWith('use:') ? v.slice(4) : '']
+  }))
+  const reset = (t: string) => { setText(t); setPicks({}); setMode(null) }
 
   const run = () => {
     if (!d || !d.messages.length) return
-    const { scenario: next, summary } = applyImport(scenario, d, mode)
+    const { scenario: next, summary } = applyImport(scenario, d, mode, assign)
     const parts = [`Imported ${summary.steps} steps`]
     if (summary.added.length) parts.push(`added ${summary.added.length} new ${summary.added.length === 1 ? 'participant' : 'people and systems'}`)
     if (summary.recordsCreated) parts.push(`rebuilt ${summary.recordsCreated} record changes`)
@@ -89,8 +106,7 @@ function SequenceImport({ onClose, scenario, onImport }: {
     let msg = parts.join(', ') + '.'
     if (summary.unused.length) msg += ` Not in the diagram: ${summary.unused.join(', ')}.`
     onImport(next, `${msg} Undo reverts it.`)
-    setText('')
-    setKinds({})
+    reset('')
   }
 
   return (
@@ -101,12 +117,12 @@ function SequenceImport({ onClose, scenario, onImport }: {
           <div className="import-src">
             <textarea id="import-text" className="code" value={text} spellCheck={false} aria-label="Sequence diagram source"
               placeholder={'sequenceDiagram\n  actor Buyer\n  Buyer->>CRM: Submits form\n  ...'}
-              onChange={(e) => setText(e.target.value)} />
+              onChange={(e) => reset(e.target.value)} />
             <div className="btn-row">
               <button type="button" className="btn small" onClick={() => file.current?.click()}>Open file</button>
-              <button type="button" className="btn small ghost" onClick={() => setText(EXAMPLE)}>Try an example</button>
+              <button type="button" className="btn small ghost" onClick={() => reset(EXAMPLE)}>Try an example</button>
               <input ref={file} id="import-file" type="file" hidden accept=".md,.mmd,.mermaid,.puml,.plantuml,.pu,.wsd,.txt"
-                onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setText(await f.text()) }} />
+                onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) reset(await f.text()) }} />
             </div>
           </div>
 
@@ -121,16 +137,24 @@ function SequenceImport({ onClose, scenario, onImport }: {
                 </p>
                 <ul className="import-parts">
                   {d.participants.map((p) => {
-                    const hit = match(p.name, p.id)
+                    const v = pickOf(p)
+                    const used = v.startsWith('use:') ? scenario.participants.find((x) => `use:${x.id}` === v) : undefined
                     return (
                       <li key={p.id}>
-                        <span className="ip-name">{p.name}</span>
-                        {hit ? <span className="ip-tag ok" title="Keeps its schema, icon and position">Matches {hit.name}</span> : (
-                          <select id={`ik-${p.id}`} aria-label={`${p.name} is a`} value={p.kind}
-                            onChange={(e) => setKinds({ ...kinds, [p.id]: e.target.value as Participant['kind'] })}>
-                            {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>New {l.toLowerCase()}</option>)}
-                          </select>
-                        )}
+                        <span className="ip-name">{p.name}
+                          {used && <span className="ip-tag ok" title="Keeps its schema, icon and position">{auto.get(p.id)?.id === used.id ? 'Matches' : 'Uses'} {used.name}</span>}
+                        </span>
+                        <select id={`ik-${p.id}`} aria-label={`${p.name} is`} value={v}
+                          onChange={(e) => setPicks({ ...picks, [p.id]: e.target.value })}>
+                          <optgroup label="Add as">
+                            {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={`new:${k}`}>New {l.toLowerCase()}</option>)}
+                          </optgroup>
+                          {mode === 'update' && scenario.participants.length > 0 && (
+                            <optgroup label={`Same as, in ${scenario.name || 'this scenario'}`}>
+                              {scenario.participants.map((x) => <option key={x.id} value={`use:${x.id}`}>{x.name}</option>)}
+                            </optgroup>
+                          )}
+                        </select>
                       </li>
                     )
                   })}
@@ -148,6 +172,10 @@ function SequenceImport({ onClose, scenario, onImport }: {
 
         <fieldset>
           <legend>How to import</legend>
+          {d && autoCount === 0 && modePick === null && (
+            <p className="hint">Nothing in this diagram matches a system in “{scenario.name}”, so it will start a new scenario.
+              To reuse systems here instead, choose Replace the flow and pick them in the list above.</p>
+          )}
           <label className="opt"><input type="radio" name="imode" id="imode-update" checked={mode === 'update'} onChange={() => setMode('update')} />
             <span><b>Replace the flow in this scenario</b><small>Systems with matching names keep their schemas, icons and map positions. Mappings stay, tied to the same steps where the messages match.</small></span></label>
           <label className="opt"><input type="radio" name="imode" id="imode-new" checked={mode === 'new'} onChange={() => setMode('new')} />

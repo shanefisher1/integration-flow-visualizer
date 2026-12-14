@@ -28,7 +28,15 @@ export function freeSpot(s: Scenario, kind: Participant['kind']): [number, numbe
   for (const x of xs) for (const y of ys) {
     if (taken.every(([tx, ty]) => Math.abs(tx - x) > 150 || Math.abs(ty - y) > 110)) return [x, y]
   }
-  return [500, 280]
+  // The map is full: take the spot furthest from everything, so tiles at least don't stack.
+  let best: [number, number] = [500, 280], bestGap = -1
+  for (let x = kind === 'person' ? 90 : 220; x <= (kind === 'person' ? 90 : 900); x += 35) {
+    for (let y = 60; y <= 500; y += 20) {
+      const gap = Math.min(...taken.map(([tx, ty]) => Math.max(Math.abs(tx - x) / 150, Math.abs(ty - y) / 110)), 99)
+      if (gap > bestGap) { bestGap = gap; best = [x, y] }
+    }
+  }
+  return best
 }
 
 export function addParticipant(s: Scenario, kind: Participant['kind']): Scenario {
